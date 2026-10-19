@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:executing-plans (recommended) or superpowers:subagent-driven-development to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Wiemy, czy Chrome, Firefox, Safari (WebKit) i Node liczą tę samą grę bit w bit, a serwer gry umie się restartować co zadaną liczbę godzin, robi codzienne kopie bazy i ma sprawdzanie zdrowia; nic nie jest wdrożone.
+**Goal:** Stała bramka mówi, czy Chrome, Firefox, Safari (WebKit) i Node liczą tę samą grę bit w bit, raport podaje listę poprawek i liczby pojemności, a serwer gry umie się restartować co zadaną liczbę godzin i robi codzienne kopie bazy; nic nie jest wdrożone.
 
-**Architecture:** Jeden czysty moduł przebiegu (`tools/determinizm/przebieg.ts`) liczy ustalony scenariusz gry i zwraca skróty stanu co godzinę gry; ten sam moduł chodzi w Node i na stronie testowej w trzech przeglądarkach Playwright. Przy rozbieżności drugi przebieg z nagrywaniem wywołań `Math` wskazuje funkcję i argumenty. Serwer dostaje planowany restart przez czyste zamknięcie (Docker podnosi go od nowa), moduł kopii bazy przez `VACUUM INTO` i sprawdzanie zdrowia w compose.
+**Architecture:** Jeden czysty moduł przebiegu (`tools/determinizm/przebieg.ts`) liczy ustalony scenariusz gry i zwraca skróty stanu co godzinę gry; ten sam moduł chodzi w Node, na stronie testowej w przeglądarkach Playwright i, zbudowany w jeden plik, w systemowym `jsc` (JavaScriptCore z macOS, bez pobierania). Przy rozbieżności drugi przebieg z nagrywaniem wywołań `Math` wskazuje funkcję i argumenty. Serwer dostaje planowany restart przez czyste zamknięcie (Docker podnosi go od nowa) i moduł kopii bazy przez `VACUUM INTO`.
 
 **Tech Stack:** Node 24 bez zależności z npm po stronie serwera (`node:sqlite`, `node:http`), Vite w procesie i Playwright (Chromium, Firefox, WebKit) jak w `tools/browser.ts`, Vitest.
 
@@ -15,7 +15,8 @@
 - Gałąź od `pelna-gra`, w osobnym drzewie roboczym. Lokalne commity swobodnie; nic na GitHub ani na serwer bez OK Mateusza.
 - Bez zmian w `src/sim`, `src/render`, `src/world` (należą w tym czasie do etapów 1 i 2 miasta z kwadratów). Poprawki determinizmu tylko jako lista w raporcie.
 - Serwer bez zależności z npm, Node 24, SQLite. Nowe zmienne środowiskowe są opcjonalne: bez nich serwer działa dokładnie jak dziś.
-- Pobranie przeglądarek Firefox i WebKit dla Playwright (`npx playwright install firefox webkit`) tylko po zgodzie Mateusza (pobranie z serwerów Playwright, kilkaset MB); do tego czasu narzędzie liczy Chromium i Node i mówi, czego brakuje.
+- Pobranie przeglądarek Firefox i WebKit dla Playwright (`npx playwright install firefox webkit`, kilkaset MB) oraz Node 24 (lokalnie albo obraz `node:24-alpine` przy uruchomionym Dockerze) tylko po zgodzie Mateusza; do tego czasu narzędzie liczy Chromium, `jsc` i lokalny Node (dziś 25) i mówi, czego brakuje. Wzorcem jest Node 24 (CI i obraz serwera); wyniki z Maca są orientacyjne dla serwera na innej architekturze.
+- Silniki docelowe: Chromium, WebKit, Firefox i Node 24. Bramka zostaje na stałe (miasto z kwadratów zaraz przepisuje `src/sim`).
 - Stos cergo nietknięty; w `deploy/hetzner` zmieniamy tylko nasze pliki compose i opisy.
 - Komentarze po polsku, nagłówki modułów z kontraktem, `verbatimModuleSyntax`, lint: `npx biome check src tests tools server index.html`.
 
@@ -83,7 +84,8 @@ git commit -m "MMO etap 0: przebieg gry jako czysty moduł do porównań silnik�
 **Interfaces:**
 - Produces:
   - `porownaj(wyniki: Record<string, string[]>): { zgodne: boolean; pierwsza: { godzina: number; silniki: Record<string, string> } | null }` (w `tools/determinizm/porownanie.ts`, czysta funkcja)
-  - CLI: `npm run determinizm [-- --demo=przymorze|lanciego|zielonki] [--godziny=72] [--zombie]`; wypisuje tabelę silnik × zgodność i pierwszą rozbieżną godzinę; brakująca przeglądarka to wiersz „brak (npx playwright install …)”, nie błąd
+  - CLI: `npm run determinizm [-- --demo=przymorze|lanciego|zielonki] [--godziny=72] [--zombie]`; bez `--demo` liczy trzy dema po 24 godziny w obu trybach w budżecie kilku minut; wypisuje tabelę silnik × zgodność i pierwszą rozbieżną godzinę; kod wyjścia 0 przy zgodzie wszystkich dostępnych silników, 1 przy rozbieżności, 2, gdy brakuje któregoś silnika docelowego (wiersz „brak (npx playwright install …)”)
+  - noga `jsc`: `tools/determinizm/przebieg.ts` zbudowany w jeden plik ES (Vite w trybie biblioteki do katalogu tymczasowego) i uruchomiony systemowym `jsc` z macOS z geo dema wstawionym do pliku; gdy `jsc` nie ma (inny system), wiersz „brak”
 
 - [ ] **Step 1: Write the failing test**
 
@@ -234,23 +236,24 @@ git add server/kopie.ts server/main.ts server/baza.ts tests/unit/serwer-kopie.te
 git commit -m "Serwer: codzienne kopie bazy z przechowywaniem ZM_KOPIE_DNI dni"
 ```
 
-### Task 6: Sprawdzanie zdrowia, opisy i pomiar pojemności
+### Task 6: Zmienne w compose, opisy i pomiar pojemności
 
 **Files:**
-- Modify: `deploy/hetzner/compose.yml`, `deploy/hetzner/compose.obok.yml` (`healthcheck` dla `api`: `wget -qO- http://127.0.0.1:8787/api/zdrowie`, co 30 s, limit 5 s, 3 próby; zmienne `ZM_RESTART_H=48`, `ZM_KOPIE=/dane/kopie`)
-- Modify: `server/README.md`, `deploy/hetzner/README.md` (nowe zmienne, restart, kopie, przywracanie z kopii krok po kroku, uwaga, że Docker bez orkiestratora tylko oznacza kontener jako niezdrowy)
-- Create: `tools/pojemnosc.ts` (czas kroku symulacji w Node dla trzech dem z tłumem 150 pionków; ile światów jednej drużyny liczy jeden rdzeń przy 5 krokach na sekundę)
+- Modify: `deploy/hetzner/compose.yml`, `deploy/hetzner/compose.obok.yml` (zmienne `ZM_RESTART_H=48`, `ZM_KOPIE=/dane/kopie` dla `api`; sprawdzanie zdrowia zostaje w `server/Dockerfile`, bez drugiego w compose)
+- Modify: `server/README.md`, `deploy/hetzner/README.md` (nowe zmienne, restart, kopie na tym samym wolumenie i przed czym nie chronią, przywracanie z kopii krok po kroku, uwaga, że Docker bez orkiestratora tylko oznacza kontener jako niezdrowy)
+- Modify: `CLAUDE.md` (komenda `npm run determinizm` w sekcji „Komendy”)
+- Create: `tools/pojemnosc.ts` (dla trzech dem, z tłumem 150 pionków i bez: pamięć RSS na wczytany świat z `Sim`, czas kroku p50, p99 i najgorszy, czas zapisu stanu do JSON z gzip i wczytania z powrotem, szybkość doliczania kroków na sekundę; bez progu zaliczenia, z porównaniem do celu etapu 1: 50 drużyn, 10 graczy naraz, przy leniwym liczeniu nieobecnych)
 - Modify: `docs/ocena/determinizm-silnikow.md` (sekcja „Pojemność”), `docs/POSTEP.md`
 
 - [ ] **Step 1: Compose i opisy**
 
-Run: `docker compose -f deploy/hetzner/compose.obok.yml config` (jeśli Docker jest lokalnie; jeśli nie, sprawdź składnię YAML testem w Node)
-Expected: poprawna konfiguracja z `healthcheck`.
+Run: `docker compose -f deploy/hetzner/compose.obok.yml config` (jeśli działa Docker; jeśli nie, sprawdź składnię YAML testem w Node)
+Expected: poprawna konfiguracja z nowymi zmiennymi.
 
 - [ ] **Step 2: Pomiar pojemności**
 
 Run: `node tools/pojemnosc.ts`
-Expected: ms na krok dla każdego dema i szacunek światów na rdzeń; wpisz do raportu.
+Expected: tabela liczb dla każdego dema; wpisz do raportu razem z maszyną, systemem i wersją Node, na których mierzono.
 
 - [ ] **Step 3: Bramka**
 
@@ -260,6 +263,6 @@ Expected: wszystko zielone, skróty botów jak na `pelna-gra` (etap nie rusza gr
 - [ ] **Step 4: Dziennik i commit**
 
 ```bash
-git add deploy/hetzner server/README.md tools/pojemnosc.ts docs/ocena/determinizm-silnikow.md docs/POSTEP.md
-git commit -m "MMO etap 0: sprawdzanie zdrowia, opisy wdrożenia i pomiar pojemności"
+git add deploy/hetzner server/README.md CLAUDE.md tools/pojemnosc.ts docs/ocena/determinizm-silnikow.md docs/POSTEP.md
+git commit -m "MMO etap 0: zmienne serwera w compose, opisy wdrożenia i pomiar pojemności"
 ```

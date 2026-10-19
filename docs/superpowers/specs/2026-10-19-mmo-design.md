@@ -61,7 +61,11 @@ Gra jednoosobowa zostaje bez zmian. Świat sieciowy to osobny tryb na ekranie st
 
 Serwer liczy symulację świata (ten sam kod w Node) w stałym rytmie i jest jej właścicielem. Klient dostaje przy wejściu stan świata, a potem strumień poleceń z numerem kroku, w którym mają zadziałać, i liczy u siebie te same kroki z małym opóźnieniem (około pół sekundy), żeby rysowanie było płynne. Polecenia gracza idą do serwera, który sprawdza, czy gracz może nimi rządzić (tylko swoją drużyną), nadaje im numer kroku i rozsyła. Co kilka sekund serwer wysyła skrót stanu, a klient z innym skrótem doczytuje stan od nowa.
 
-Dlaczego nie przesyłanie stanu: symulacja już jest deterministyczna i oparta na poleceniach w stanie, więc krok w krok wykorzystuje to, co jest, a przesyłanie stanu wymagałoby nowego protokołu dla całego `SimState` i rysowania częściowego stanu. Ryzyko to determinizm między silnikami JS, dlatego etap 0 go mierzy i naprawia, zanim cokolwiek na nim stanie.
+Dlaczego nie przesyłanie stanu: symulacja już jest deterministyczna i oparta na poleceniach w stanie, więc krok w krok wykorzystuje to, co jest, a przesyłanie stanu wymagałoby nowego protokołu dla całego `SimState` i rysowania częściowego stanu. Ryzyko to determinizm między silnikami JS, dlatego etap 0 go mierzy, a poprawki wchodzą przed etapem 1.
+
+Silniki od startu świata sieciowego: Chromium (Chrome, Edge), WebKit (Safari, w tym każda przeglądarka na iPhonie) i Firefox (moje). Etap 1 rusza, gdy narzędzie z etapu 0 przechodzi we wszystkich trzech i w Node 24; rozbieżność w którymś to najpierw poprawka w `src/sim`, a doczytanie stanu po rozjeździe jest tylko siatką bezpieczeństwa (w pomiarze rzadziej niż raz na 10 minut gry na klienta). Próba recenzenta z 19.10 w nocy: JavaScriptCore z macOS i Node (V8) dały te same skróty przez około 115 dni gry na trzech demach, choć same `Math.hypot`, `atan2`, `exp`, `cos`, `sin` i `log` różnią się w 2–37% wywołań; Firefox niesprawdzony.
+
+Narzędzie z etapu 0 zostaje stałą bramką (`npm run determinizm` z kodem wyjścia), bo miasto z kwadratów zaraz przepisuje `src/sim`; od etapu 2 miasta z kwadratów wchodzi do jego bramki.
 
 Transport: strumień zdarzeń serwera (SSE, `text/event-stream`) do klienta i zwykłe `POST` z poleceniami. Bez zależności z npm, działa przez Caddy, sam się wznawia po zerwaniu. WebSocket dopiero, jeśli opóźnienie poleceń okaże się za duże.
 
@@ -71,7 +75,9 @@ Przy wielu drużynach w jednym świecie (etap 3) klient nie zmieści całego mia
 
 Prędkość jest jedna i ustawiona w konfiguracji świata. Rekomendacja: 5 kroków na sekundę zamiast 20 przy 1×, czyli doba gry w około 64 minuty realne, a ludzie idą wtedy około 1 m/s, prawie jak naprawdę (moje, do decyzji). Od tej liczby zależy balans głodu i zimna na godzinę realną, więc trzeba ją ustalić przed strojeniem.
 
-Restart i wdrożenie: serwer zapisuje stan świata do bazy co kilka minut gry i przy zamknięciu, a po starcie wczytuje go i dolicza kroki, które minęły w czasie przerwy (kilkanaście sekund to kilkadziesiąt kroków, liczone w ułamku sekundy). Świat nie stoi i niczego nie traci. Restart co 48 godzin to zmienna środowiskowa, po której serwer kończy się czysto, a Docker podnosi go od nowa.
+Restart i wdrożenie: serwer zapisuje stan świata do bazy co 5 minut realnych i przy zamknięciu, a po starcie wczytuje go i dolicza kroki, które minęły w czasie przerwy (kilkanaście sekund to kilkadziesiąt kroków, liczone w ułamku sekundy). Świat nie stoi i niczego nie traci. Restart co 48 godzin to zmienna środowiskowa, po której serwer kończy się czysto, a Docker podnosi go od nowa.
+
+Leniwe liczenie (moje): w etapach 1 i 2 światy drużyn są od siebie niezależne i deterministyczne, więc świat drużyny, której gracza nie ma, serwer może zdjąć z pamięci i przy powrocie gracza albo przy zdarzeniu od innej drużyny (wiadomość, handel) doliczyć brakujące kroki od zapisanego stanu. Wynik jest bit w bit taki sam jak przy liczeniu na żywo, a koszt zależy od graczy obecnych, nie od zapisanych. Próba recenzenta: około 16 MB pamięci na wczytany świat, ułamek milisekundy na krok, doliczanie 7 do 20 tysięcy kroków na sekundę (8 godzin nieobecności przy 5 krokach na sekundę to 7 do 25 sekund). Doliczanie idzie w tle po wylogowaniu i w spokojnych chwilach serwera, żeby powrót był szybki. Świat drużyny nieobecnej dłużej niż 7 dni zamarza i rusza od tej chwili, gdy gracz wróci (do decyzji Mateusza: to wyjątek od „świat trwa bez końca”, ale bez niego powrót po miesiącu to kilka godzin liczenia). W etapie 3 (wspólne kwadraty) aktywne kwadraty liczą się na żywo.
 
 ### Pod nieobecność gracza
 
@@ -97,8 +103,9 @@ Wspólny świat wymaga jednej siatki kwadratów dla całego miasta, a gra jednoo
 ### Serwer świata
 
 - Osobny proces i kontener od API kont (`za-murem-swiat`), żeby liczenie świata nie spowalniało logowania i zapisów. Wspólne konta przez tabelę sesji albo wewnętrzne zapytanie do API (do wyboru w etapie 1).
-- Osobna mała maszyna na Hetznerze przed wdrożeniem etapu 1, nie `cergo-rw-prod` (cenę sprawdzić przed zakupem, zgoda Mateusza).
-- Kopie bazy codziennie (`VACUUM INTO`) z przechowywaniem kilku dni; usunięcie konta znika z kopii po tym czasie, co trzeba napisać w informacji o danych.
+- Osobna mała maszyna na Hetznerze przed wdrożeniem etapu 1, nie `cergo-rw-prod` (rodzaj, architektura i cena do sprawdzenia przed zakupem, zgoda Mateusza). Cel etapu 1 do pomiaru: 50 drużyn zapisanych, 10 graczy naraz (moje). Wzorcem jest Node 24 na architekturze tej maszyny; pomiary na Macu są orientacyjne.
+- Kopie bazy codziennie (`VACUUM INTO`) na tym samym wolumenie, z przechowywaniem kilku dni: chronią przed pomyłką, nie przed utratą dysku albo maszyny. Kopia poza maszyną (miejsce, dostęp, koszt) to decyzja Mateusza. Usunięcie konta znika z kopii po czasie przechowywania, co trzeba napisać w informacji o danych.
+- Sprawdzanie zdrowia jest już w `server/Dockerfile` (`HEALTHCHECK`). Sam Docker bez orkiestratora tylko oznacza kontener jako niezdrowy i go nie restartuje; zawieszony serwer łapie dopiero restart co 48 godzin albo osobny strażnik, którego na razie nie robimy.
 - Wdrożenie dalej skryptem; automatyczne wdrażanie z GitHub Actions wymaga klucza w ustawieniach repozytorium, więc tylko po decyzji Mateusza.
 
 ### Konta
@@ -107,8 +114,8 @@ Dziś nick i hasło. Mateusz chciał e-mail, login i magic link, do czego potrze
 
 ## Etapy (moje)
 
-0. Fundament: pomiar determinizmu w Chromium, Firefoksie, WebKicie i Node na tym samym przebiegu bota (skróty co godzinę gry, pierwsza rozbieżność, jaka funkcja ją daje) i raport z listą poprawek do `src/sim` (wprowadzi je etap 2 miasta z kwadratów albo sesja po nim, bo w tym czasie `src/sim` przerabia tamten etap); restart co zadaną liczbę godzin; codzienne kopie bazy z przechowywaniem; sprawdzanie zdrowia kontenera w compose; pomiar, ile światów jednej drużyny liczy jeden rdzeń przy 5 krokach na sekundę. Bez wdrożenia.
-1. Świat drużyny na serwerze: trwały świat jednej drużyny w stałym rytmie bez pauzy, klient krok w krok przez SSE i `POST`, skróty i doczytanie stanu, zapis stanu i dogonienie kroków po restarcie, zarząd w czasie gry z czekaniem na decyzję i rozporządzeniami po czasie, tryb obronny pod nieobecność. Wymaga projektu pracy ludzi (rozporządzenia) i decyzji o prędkości.
+0. Fundament: stała bramka determinizmu (`npm run determinizm`) w Chromium, Firefoksie, WebKicie (także systemowy `jsc` na Macu, bez pobierania) i Node na tym samym przebiegu gry (skróty co godzinę gry, pierwsza rozbieżność, jaka funkcja ją daje), raport z uporządkowaną listą poprawek do `src/sim` (wprowadzi je etap 2 miasta z kwadratów albo sesja zaraz po nim, bo w tym czasie `src/sim` przerabia tamten etap) i z kosztem siatki bezpieczeństwa (rozmiar stanu, czas zapisu i skrótu); restart co zadaną liczbę godzin; codzienne kopie bazy z przechowywaniem; pomiar pamięci na wczytany świat, czasu kroku, zapisu i wczytania stanu oraz szybkości doliczania kroków. Bez wdrożenia.
+1. Świat drużyny na serwerze: trwały świat jednej drużyny w stałym rytmie bez pauzy, klient krok w krok przez SSE i `POST`, skróty i doczytanie stanu, zapis stanu co 5 minut i dogonienie kroków po restarcie, leniwe liczenie światów nieobecnych z doliczaniem w tle i zamarzaniem po 7 dniach, zarząd w czasie gry z czekaniem na decyzję i rozporządzeniami po czasie, tryb obronny pod nieobecność. Wymaga projektu pracy ludzi (rozporządzenia), decyzji o prędkości i bramki determinizmu zielonej we wszystkich trzech silnikach i w Node 24.
 2. Dyplomacja na mapie miasta: pseudonimy drużyn, widoczność w odkrytych kwadratach, gotowe propozycje, handel jako wyprawa, powiadomienia. Wymaga informacji o danych osobowych i decyzji o miejscu startu.
 3. Wspólne kwadraty: kilka drużyn w jednym świecie z siatką miasta, stan drużyny oddzielony od stanu kwadratów, walka i napady między drużynami, klient liczący tylko kwadraty w zasięgu. Wymaga miasta z kwadratów (etapy 1 do 3 tamtego projektu).
 
@@ -121,13 +128,16 @@ Dziś nick i hasło. Mateusz chciał e-mail, login i magic link, do czego potrze
 
 ## Kontrakt i podział pracy, etap 0
 
-Pliki (moje): nowe `tools/determinizm.ts` (przebieg bota w przeglądarkach przez Playwright i w Node, porównanie skrótów, raport), strona testowa uruchamiana przez serwer Vite w procesie jak w `tools/shots.ts`, raport `docs/ocena/determinizm-silnikow.md`; zmiany w `server/main.ts` (restart po zadanym czasie), `server/baza.ts` (kopie), `deploy/hetzner/compose.yml` i `compose.obok.yml` (sprawdzanie zdrowia), `server/README.md`, `deploy/hetzner/README.md`, testy serwera. Bez zmian w `src/sim`, `src/render` i `src/world`, bo te pliki należą w tym czasie do etapów 1 i 2 miasta z kwadratów.
+Pliki (moje): nowe `tools/determinizm.ts` i `tools/determinizm/` (przebieg gry w przeglądarkach przez Playwright, w systemowym `jsc` i w Node, porównanie skrótów, nagrywanie wywołań `Math`), strona testowa uruchamiana przez serwer Vite w procesie jak w `tools/shots.ts`, `tools/pojemnosc.ts`, raport `docs/ocena/determinizm-silnikow.md`; zmiany w `server/main.ts` (restart po zadanym czasie, harmonogram kopii), nowe `server/restart.ts` i `server/kopie.ts`, `deploy/hetzner/compose.yml` i `compose.obok.yml` (nowe zmienne), `server/README.md`, `deploy/hetzner/README.md`, `package.json` (skrypt `determinizm`), `CLAUDE.md` (komenda w sekcji „Komendy”), testy serwera. Bez zmian w `src/sim`, `src/render` i `src/world`, bo te pliki należą w tym czasie do etapów 1 i 2 miasta z kwadratów.
+
+Pobieranie: Firefox i WebKit dla Playwright oraz Node 24 (lokalnie albo obraz `node:24-alpine` z uruchomionym Dockerem) wymagają zgody Mateusza. Do tego czasu bramka liczy Chromium, `jsc` i lokalny Node, a raport mówi, czego brakuje.
 
 ## Bramka etapu 0
 
 - `npm test`, Biome na `src tests tools server index.html`, `npm run build`, boty z tymi samymi skrótami co na `pelna-gra` (etap 0 nie rusza gry).
-- `tools/determinizm.ts` przechodzi lokalnie w czterech silnikach albo pokazuje rozbieżność z numerem kroku i funkcją, a raport ją opisuje.
+- `npm run determinizm` kończy się kodem 0 przy zgodzie, 1 przy rozbieżności (z numerem godziny i funkcją w raporcie), 2 przy braku silnika, w budżecie kilku minut; każdy silnik dwa razy daje te same skróty.
 - Testy serwera: restart po zadanym czasie (z udawanym zegarem), kopia bazy i usuwanie starych kopii (w katalogu tymczasowym), serwer bez nowych zmiennych działa jak dziś.
+- Raport z liczbami pojemności (bez progu zaliczenia, cel do porównania: 50 drużyn, 10 graczy naraz) i z listą poprawek determinizmu.
 - Nic nie wdrożone.
 
 ## Decyzje do przejrzenia
@@ -143,6 +153,10 @@ Pliki (moje): nowe `tools/determinizm.ts` (przebieg bota w przeglądarkach przez
 9. Świat sieciowy na siatce miasta, gra jednoosobowa na siatce domu.
 10. Osobny kontener i osobna maszyna na liczenie świata, kopie bazy z przechowywaniem kilku dni.
 11. Konta: nick i hasło do czasu informacji o danych, magic link osobnym zadaniem.
+12. Silniki od startu: Chromium, WebKit i Firefox; etap 1 rusza dopiero przy zielonej bramce determinizmu we wszystkich trzech i w Node 24, doczytanie stanu to tylko siatka bezpieczeństwa.
+13. Leniwe liczenie światów nieobecnych drużyn w etapach 1 i 2 (ten sam wynik co na żywo), doliczanie w tle; świat drużyny nieobecnej ponad 7 dni zamarza do jej powrotu (do decyzji Mateusza).
+14. Zapis stanu świata co 5 minut realnych i przy zamknięciu; cel pomiarów etapu 1: 50 drużyn, 10 graczy naraz.
+15. Kopie bazy na tym samym wolumenie chronią przed pomyłką; kopia poza maszyną to decyzja Mateusza (miejsce, dostęp, koszt). Sprawdzanie zdrowia zostaje w `server/Dockerfile`, bez strażnika restartującego zawieszony serwer.
 
 ## Zostawione budującemu
 
