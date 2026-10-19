@@ -1,6 +1,6 @@
 # Gra sieciowa w czasie rzeczywistym: ocena stanu i projekt
 
-Stan: ocena i projekt z 19.10.2026 (noc), nic jeszcze nie zbudowane. Spisany w sesji „Odkrywanie mapy i multiplayer” na gałęzi `claude/map-exploration-multiplayer-fccdf2`. Mateusz śpi i zostawił decyzje nocnemu integratorowi (sesja „Nocna integracja projektu”), więc etap 0 akceptuje integrator, a resztę Mateusz przegląda rano. Przed oddaniem dokument przeczytał recenzent w roli budującego.
+Stan: ocena i projekt z 19.10.2026 (noc). Nocny integrator (w zastępstwie Mateusza, po niezależnej recenzji) przyjął go jako kierunek; prędkość świata, miejsce startu drużyny i zamarzanie światów nieobecnych zostają do decyzji Mateusza. Etap 0 można budować. Spisany w sesji „Odkrywanie mapy i multiplayer” na gałęzi `claude/map-exploration-multiplayer-fccdf2`. Mateusz śpi i zostawił decyzje nocnemu integratorowi (sesja „Nocna integracja projektu”), więc etap 0 akceptuje integrator, a resztę Mateusz przegląda rano. Przed oddaniem dokument przeczytał recenzent w roli budującego.
 
 Źródło: rozmowa z Mateuszem w nocy z 18 na 19.10.2026 i projekt kierunku rozwoju z 18.10.2026. Jego słowa są w cudzysłowie (mówił głosem, powtórzenia wycięte). Reszta to moje rozstrzygnięcia, oznaczone „(moje)”, zebrane na końcu.
 
@@ -77,11 +77,15 @@ Prędkość jest jedna i ustawiona w konfiguracji świata. Rekomendacja: 5 krok�
 
 Restart i wdrożenie: serwer zapisuje stan świata do bazy co 5 minut realnych i przy zamknięciu, a po starcie wczytuje go i dolicza kroki, które minęły w czasie przerwy (kilkanaście sekund to kilkadziesiąt kroków, liczone w ułamku sekundy). Świat nie stoi i niczego nie traci. Restart co 48 godzin to zmienna środowiskowa, po której serwer kończy się czysto, a Docker podnosi go od nowa.
 
-Leniwe liczenie (moje): w etapach 1 i 2 światy drużyn są od siebie niezależne i deterministyczne, więc świat drużyny, której gracza nie ma, serwer może zdjąć z pamięci i przy powrocie gracza albo przy zdarzeniu od innej drużyny (wiadomość, handel) doliczyć brakujące kroki od zapisanego stanu. Wynik jest bit w bit taki sam jak przy liczeniu na żywo, a koszt zależy od graczy obecnych, nie od zapisanych. Próba recenzenta: około 16 MB pamięci na wczytany świat, ułamek milisekundy na krok, doliczanie 7 do 20 tysięcy kroków na sekundę (8 godzin nieobecności przy 5 krokach na sekundę to 7 do 25 sekund). Doliczanie idzie w tle po wylogowaniu i w spokojnych chwilach serwera, żeby powrót był szybki. Świat drużyny nieobecnej dłużej niż 7 dni zamarza i rusza od tej chwili, gdy gracz wróci (do decyzji Mateusza: to wyjątek od „świat trwa bez końca”, ale bez niego powrót po miesiącu to kilka godzin liczenia). W etapie 3 (wspólne kwadraty) aktywne kwadraty liczą się na żywo.
+Leniwe liczenie (moje): w etapach 1 i 2 światy drużyn są od siebie niezależne i deterministyczne, więc świat drużyny, której gracza nie ma, serwer może zdjąć z pamięci i przy powrocie gracza albo przy zdarzeniu od innej drużyny (wiadomość, handel) doliczyć brakujące kroki od zapisanego stanu. Wynik jest bit w bit taki sam jak przy liczeniu na żywo, a koszt zależy od graczy obecnych, nie od zapisanych. Próba recenzenta: około 16 MB pamięci na wczytany świat, ułamek milisekundy na krok, doliczanie 7 do 20 tysięcy kroków na sekundę (8 godzin nieobecności przy 5 krokach na sekundę to 7 do 25 sekund). Doliczanie idzie w tle po wylogowaniu i w spokojnych chwilach serwera, żeby powrót był szybki. Świat drużyny nieobecnej dłużej niż 7 dni zamarza i rusza od tej chwili, gdy gracz wróci (do decyzji Mateusza, z progiem w konfiguracji: to wyjątek od „świat trwa bez końca”, ale bez niego powrót po miesiącu to 11 do 31 minut doliczania przy 7 do 20 tysiącach kroków na sekundę). W etapie 3 (wspólne kwadraty) aktywne kwadraty liczą się na żywo.
+
+### Co dziś zatrzymuje grę
+
+W świecie sieciowym nic z tego nie może zatrzymać świata; okna stają się nakładkami, a decyzje zarządu czekają do ustalonego czasu. Dziś w `src/main.ts` grę zatrzymują (`pauseGame`): okna zarządu (karta nocy o 20:00, uchwały, wydarzenia, raport poranny), spotkanie z lokatorami, Menu, potwierdzenia z menu poleceń, pytanie o spalenie mebla, mapa miasta (decyzja 8 jej projektu), koniec gry; do tego przycisk pauzy i przyspieszanie do 8×. Zarząd liczy się tylko przy ekranie, bez pauzy i bez otwartego okna.
 
 ### Pod nieobecność gracza
 
-Drużyna działa według rozporządzeń z projektu pracy ludzi (warta, koza, racje, nocą wszyscy za siatką). Karta nocy i wydarzenia zarządu czekają na gracza do ustalonego czasu, a potem idą według rozporządzeń. Po kilku godzinach nieobecności drużyna przechodzi w tryb obronny: bez wypraw, wszyscy w obrębie siatki, a napór szwendaczy i napadów na nieobecnych jest słabszy (na start połowa, do strojenia). Zarząd liczy się w świecie sieciowym w czasie gry, a nie w sekundach przy ekranie.
+Drużyna działa według rozporządzeń (warta, koza, racje, nocą wszyscy za siatką). Rozporządzenia to osobny projekt, którego jeszcze nie ma: projekt pracy ludzi ich nie obejmuje. Karta nocy i wydarzenia zarządu czekają na gracza do ustalonego czasu, a potem idą według rozporządzeń. Po kilku godzinach nieobecności drużyna przechodzi w tryb obronny: bez wypraw, wszyscy w obrębie siatki, a napór szwendaczy i napadów na nieobecnych jest słabszy (na start połowa, do strojenia). Zarząd liczy się w świecie sieciowym w czasie gry, a nie w sekundach przy ekranie.
 
 ### Dyplomacja i wiadomości
 
@@ -115,7 +119,7 @@ Dziś nick i hasło. Mateusz chciał e-mail, login i magic link, do czego potrze
 ## Etapy (moje)
 
 0. Fundament: stała bramka determinizmu (`npm run determinizm`) w Chromium, Firefoksie, WebKicie (także systemowy `jsc` na Macu, bez pobierania) i Node na tym samym przebiegu gry (skróty co godzinę gry, pierwsza rozbieżność, jaka funkcja ją daje), raport z uporządkowaną listą poprawek do `src/sim` (wprowadzi je etap 2 miasta z kwadratów albo sesja zaraz po nim, bo w tym czasie `src/sim` przerabia tamten etap) i z kosztem siatki bezpieczeństwa (rozmiar stanu, czas zapisu i skrótu); restart co zadaną liczbę godzin; codzienne kopie bazy z przechowywaniem; pomiar pamięci na wczytany świat, czasu kroku, zapisu i wczytania stanu oraz szybkości doliczania kroków. Bez wdrożenia.
-1. Świat drużyny na serwerze: trwały świat jednej drużyny w stałym rytmie bez pauzy, klient krok w krok przez SSE i `POST`, skróty i doczytanie stanu, zapis stanu co 5 minut i dogonienie kroków po restarcie, leniwe liczenie światów nieobecnych z doliczaniem w tle i zamarzaniem po 7 dniach, zarząd w czasie gry z czekaniem na decyzję i rozporządzeniami po czasie, tryb obronny pod nieobecność. Wymaga projektu pracy ludzi (rozporządzenia), decyzji o prędkości i bramki determinizmu zielonej we wszystkich trzech silnikach i w Node 24.
+1. Świat drużyny na serwerze: trwały świat jednej drużyny w stałym rytmie bez pauzy, klient krok w krok przez SSE i `POST`, skróty i doczytanie stanu, zapis stanu co 5 minut i dogonienie kroków po restarcie, leniwe liczenie światów nieobecnych z doliczaniem w tle i zamarzaniem po 7 dniach, zarząd w czasie gry z czekaniem na decyzję i rozporządzeniami po czasie, tryb obronny pod nieobecność. Wymaga projektu rozporządzeń (osobnego, jeszcze go nie ma), decyzji o prędkości i bramki determinizmu zielonej we wszystkich trzech silnikach i w Node 24.
 2. Dyplomacja na mapie miasta: pseudonimy drużyn, widoczność w odkrytych kwadratach, gotowe propozycje, handel jako wyprawa, powiadomienia. Wymaga informacji o danych osobowych i decyzji o miejscu startu.
 3. Wspólne kwadraty: kilka drużyn w jednym świecie z siatką miasta, stan drużyny oddzielony od stanu kwadratów, walka i napady między drużynami, klient liczący tylko kwadraty w zasięgu. Wymaga miasta z kwadratów (etapy 1 do 3 tamtego projektu).
 
@@ -143,7 +147,7 @@ Pobieranie: Firefox i WebKit dla Playwright oraz Node 24 (lokalnie albo obraz `n
 ## Decyzje do przejrzenia
 
 1. Świat trwa bez końca, restart co 48 godzin tylko odświeża serwer (Mateusz).
-2. Drużyna pod nieobecność gracza pracuje i broni się według rozporządzeń (Mateusz, 18.10); tryb obronny i słabszy napór na nieobecnych (moje, liczby do strojenia).
+2. Drużyna pod nieobecność gracza pracuje i broni się według rozporządzeń (Mateusz, 18.10; rozporządzenia to osobny projekt, jeszcze go nie ma); tryb obronny i słabszy napór na nieobecnych (moje, liczby do strojenia).
 3. Gra jednoosobowa zostaje, świat sieciowy to osobny tryb z kontem.
 4. Serwer liczy świat, klienci krok w krok przez SSE i `POST`, skróty i doczytanie stanu po rozjeździe.
 5. Prędkość świata: 5 kroków na sekundę, doba w około 64 minuty (do decyzji integratora, potem Mateusza).

@@ -10,10 +10,14 @@
 
 **Spec:** `docs/superpowers/specs/2026-10-19-miasto-z-kwadratow-design.md` (etap 1, sekcje „Układ i siatka kwadratów”, „Dane kwadratu”, „Świat kwadratu”, „Rysowanie wielu kwadratów”).
 
+**Kolejność (decyzja nocnego integratora, 19.10.2026):** teraz tylko zadania 1–5 (układ, geo, rastrowanie, świat kwadratu, dema), na gałęzi od `noc-integracja` fe13220. Zadania 6–8 (rysowanie, parametr, zrzuty) dopiero na bazie, w której jest gałąź `m4-pietra`, bo zmienia te same pliki rysowania.
+
 ## Global Constraints
 
-- Gałąź od `pelna-gra` po scaleniu `mapa-miasta`, w osobnym drzewie roboczym. Lokalne commity swobodnie; nic na GitHub ani na serwer bez OK Mateusza (scala koordynator).
-- Świat domu bit w bit jak dziś: `buildWorld(geo, opts)` daje te same `terr`, `bid`, `blocked` i ten sam `worldKey`.
+- Gałąź od `noc-integracja` fe13220 (to `pelna-gra` z mapą miasta i budynkami), w osobnym drzewie roboczym. Lokalne commity swobodnie; nic na GitHub ani na serwer (scala koordynator).
+- Bez zmian w `src/sim`, `src/gov` i `src/ui/zapis.ts`. `npm run demos` nie zmienia istniejących plików dem (`public/demo/przymorze.json`, `lanciego.json`, `zielonki.json`, `index.json` bajt w bajt), tylko dokłada pliki sąsiadów.
+- Nic nie pobiera z sieci: dane kwadratów tylko z kafelków testowych (`tests/fixtures/mvt`) i plików dem; kwadrat bez danych to „brak danych”.
+- Świat domu bit w bit jak dziś: `buildWorld(geo, opts)` daje te same `terr`, `bid`, `blocked` i ten sam `worldKey`. Na szwie dom wygrywa (sekcja „Reguła: dom wygrywa na szwie” przed zadaniem 3).
 - Boty bez zmian: `npm run bot` i `npm run bot:zombie` (z `--mieszkancy` i bez) dają te same skróty co `pelna-gra` w chwili odbicia gałęzi (zapisz je na starcie, krok 1 zadania 1).
 - Kwadrat ma bok 384 (`SIZE`), dom to (0, 0), kwadrat (sx, sy) zajmuje globalne kafelki od sx·384 do sx·384 + 383 (tak samo y, y na południe). Globalny numer kafelka (dla etapu 2) to k·147 456 + ly·384 + lx, dom k = 0.
 - Ziarno kwadratu: `hashString(seed + ':' + sx + ':' + sy)` z `src/core/rng.ts`; dom dalej `seed`. W `src/` bez `Math.random`; w nowym kodzie decyzji bez `Math.hypot`, `sin`, `cos`.
@@ -46,13 +50,15 @@
   - `ukladDomu(geo: Geo, w: World): Uklad`
   - `kluczKwadratu(sx: number, sy: number): string` (napis `"sx,sy"`) i `zKlucza(k: string): [number, number]`
   - `srodekKwadratu(u: Uklad, sx: number, sy: number): Pt` (środek w metrach od adresu, w układzie NIEobróconym, czyli tym, w którym są współrzędne `geo`)
-  - `kafelkiKwadratu(u: Uklad, sx: number, sy: number): [number, number][]` (kafelki z=14 obejmujące koło o promieniu `LOAD_RADIUS` wokół środka kwadratu)
+  - `kafelkiKwadratu(u: Uklad, sx: number, sy: number): [number, number][]` (kafelki z=14 w promieniu 720 m od środka kwadratu, czyli tak samo jak `tilesFor(lat, lon, 720)` dla domu; wtedy klucze budynków liczą się z tych samych całych budowli)
   - `sasiedzi8(sx: number, sy: number): [number, number][]` (osiem sąsiadów w stałej kolejności: N, NE, E, SE, S, SW, W, NW)
 
-- [ ] **Step 1: Zapisz skróty botów z `pelna-gra`**
+- [ ] **Step 1: Zapisz skróty botów i odcisk świata domu na starcie**
 
 Run: `npm run bot | tail -3 && npm run bot -- --mieszkancy | tail -3 && npm run bot:zombie | tail -5 && npm run bot:zombie -- --mieszkancy | tail -5`
 Expected: linijki ze skrótem stanu; wpisz je do `docs/POSTEP.md` (wpis tej gałęzi, „skróty na starcie”) i porównuj z nimi w bramce.
+
+Utwórz `tests/unit/kwadraty-dom.test.ts` z testem „świat domu bez zmian”: dla trzech adresów `buildWorld(toGeoT(decodedTiles(a), a.lat, a.lon, LOAD_RADIUS), { seed: hashString(a.label) })`, `hashString` z `terr`, `bid`, `blocked` i `worldKey`; uruchom na nietkniętym kodzie i wpisz wyniki jako stałe. Ten test musi przechodzić po każdym zadaniu.
 
 - [ ] **Step 2: Write the failing tests**
 
@@ -76,6 +82,8 @@ describe('kwadraty', () => {
     for (const a of ADDRESSES) {
       const tiles = decodedTiles(a).map((t) => `${t.x}/${t.y}`);
       const u = { c: [a.lat, a.lon] as [number, number], kat: 0, bok: 384 };
+      const dom = tilesFor(a.lat, a.lon, 720).map(([x, y]) => `${x}/${y}`).sort();
+      expect(kafelkiKwadratu(u, 0, 0).map(([x, y]) => `${x}/${y}`).sort()).toEqual(dom);
       for (const [x, y] of kafelkiKwadratu(u, 0, 0)) expect(tiles).toContain(`${x}/${y}`);
     }
   });
@@ -111,7 +119,7 @@ git commit -m "Miasto z kwadratów: układ i przeliczenia kwadratów"
 ### Task 2: Geo kwadratu z kafelków
 
 **Files:**
-- Modify: `src/world/mvt.ts` (`toGeoT`: filtr bliskości i promień miejsc wokół podanego punktu)
+- Modify: `src/world/mvt.ts` (`toGeoT`: filtr bliskości i promień miejsc wokół podanego punktu, budynki w całości)
 - Create: `src/world/geoKwadratu.ts`
 - Modify: `tests/unit/fixtures.ts` (pomocnik `geoKwadratuTestowego`)
 - Test: `tests/unit/kwadraty-geo.test.ts`
@@ -119,18 +127,20 @@ git commit -m "Miasto z kwadratów: układ i przeliczenia kwadratów"
 **Interfaces:**
 - Consumes: `Uklad`, `srodekKwadratu` (zadanie 1).
 - Produces:
-  - `toGeoT(tiles, lat0, lon0, R, srodek?: Pt)` (bez `srodek` dokładnie jak dziś; z nim filtr `near` i limit miejsc 720 m liczą się od `srodek`, a współrzędne dalej od (lat0, lon0) z zaokrągleniem do 0,5 m)
-  - `geoKwadratu(tiles: DecodedTile[], u: Uklad, sx: number, sy: number): Geo`
+  - `toGeoT(tiles, lat0, lon0, R, opts?: { srodek?: Pt; caleBudynki?: boolean })` (bez `opts` dokładnie jak dziś; ze `srodek` filtr `near` i limit miejsc 720 m liczą się od `srodek`, a współrzędne dalej od (lat0, lon0) z zaokrągleniem do 0,5 m; z `caleBudynki` budynek złapany przez filtr trafia do geo ze wszystkimi kawałkami z pobranych kafelków, jak przy liczeniu kluczy)
+  - `geoKwadratu(tiles: DecodedTile[], u: Uklad, sx: number, sy: number): Geo` (`toGeoT(tiles, u.c[0], u.c[1], LOAD_RADIUS, { srodek: srodekKwadratu(u, sx, sy), caleBudynki: true })`; dla (0, 0) wołający bierze zwykłe geo domu, nie tę funkcję)
   - w testach: `geoKwadratuTestowego(a: Address, sx: number, sy: number): Geo`
 
 - [ ] **Step 1: Write the failing tests**
 
 ```ts
-it('geo domu jak dziś', () => {
+it('toGeoT bez opcji jak dziś', () => {
   for (const a of ADDRESSES) {
-    const u = { c: [a.lat, a.lon] as [number, number], kat: 0, bok: 384 };
-    expect(geoKwadratu(decodedTiles(a), u, 0, 0)).toEqual(toGeoT(decodedTiles(a), a.lat, a.lon, LOAD_RADIUS));
+    expect(toGeoT(decodedTiles(a), a.lat, a.lon, LOAD_RADIUS, {})).toEqual(toGeoT(decodedTiles(a), a.lat, a.lon, LOAD_RADIUS));
   }
+});
+it('budynek złapany przez filtr sąsiada jest w geo w całości', () => {
+  // budynek przecięty granicą kafelka z=14 w geo kwadratu (1,0): jego pierścienie to suma wszystkich kawałków
 });
 it('budynek wspólny dla dwóch kwadratów ma te same współrzędne i klucz', () => {
   // dla każdego adresu: budynki z geo (0,0) i (1,0) o tym samym zm:klucz mają identyczne pierścienie
@@ -150,7 +160,7 @@ Expected: FAIL (brak `geoKwadratu`).
 
 - [ ] **Step 3: Implement**
 
-`toGeoT` dostaje opcjonalny `srodek` i przesuwa o niego środek filtra `near` (`M = R + 30`) i warunek miejsc (`hypot ≤ 720` przez `Math.sqrt`). `geoKwadratu` to cienkie wywołanie z `srodekKwadratu(u, sx, sy)`. Bez `srodek` kod ma dawać bajt w bajt to samo (test 1).
+`toGeoT` dostaje opcjonalne `opts`: `srodek` przesuwa środek filtra `near` (`M = R + 30`) i warunek miejsc (`hypot ≤ 720` przez `Math.sqrt`), `caleBudynki` składa budynek ze wszystkich kawałków (jak `calosc` przy kluczach). Bez opcji kod daje bajt w bajt to samo (test 1).
 
 - [ ] **Step 4: Run tests**
 
@@ -164,6 +174,14 @@ git add src/world/mvt.ts src/world/geoKwadratu.ts tests/unit/fixtures.ts tests/u
 git commit -m "Miasto z kwadratów: geo kwadratu z kafelków"
 ```
 
+### Reguła: dom wygrywa na szwie
+
+Świat domu się nie zmienia, więc na granicy z domem dopasowuje się sąsiad (decyzja nocnego integratora). Geo domu ma tylko bliskie kawałki budynków, więc długi blok przy brzegu domu bywa u niego wyprostowany (`straighten`) inaczej niż z całej budowli. Dlatego:
+
+- budynek, który jest w świecie domu (ten sam `zm:klucz`), kwadrat sąsiedni rastruje z pierścieniami z geo domu po obrocie i prostowaniu (`przygotujGeo` z zadania 4), a nie ze swoimi;
+- pozostałe budynki prostuje z całej budowli (z `caleBudynki`), więc dwa kwadraty bez domu dają ten sam wynik;
+- testy szwu (zadania 3 i 4) porównują kafelki przy granicy z domem i wypisują wyjątki, czyli budynki, w których dom ma niepełny obrys, z kluczem i powodem; wyjątek bez powodu to błąd.
+
 ### Task 3: Rastrowanie z przesunięciem i wspólny rdzeń terenu
 
 **Files:**
@@ -176,12 +194,10 @@ git commit -m "Miasto z kwadratów: geo kwadratu z kafelków"
   - `fillRing(ring, size, cb, ox = 0, oy = 0)`, `stampSegment(a, b, width, size, cb, ox = 0, oy = 0)`, `stampLine(line, width, size, cb, ox = 0, oy = 0)`: kafelek (i, j) ma środek w metrach (i − size/2 + ½ + ox, j − size/2 + ½ + oy)
   - `rastrujTeren(geo: Geo /* już obrócone i wyprostowane */, size: number, ox: number, oy: number): { terr: Uint8Array; bid: Int32Array; blocked: Uint8Array; kept: ... }` — dokładnie kroki 1–5a z `buildWorld` (obszary, cieki, ścieżki, chodniki, jezdnie, budynki, przejścia przez budynki, woda blokuje); `buildWorld` woła ją z `ox = oy = 0`
 
-- [ ] **Step 1: Zapisz odcisk świata domu przed zmianą**
+- [ ] **Step 1: Sprawdź odcisk świata domu**
 
-W teście `kwadraty-raster.test.ts` dodaj test „świat domu bez zmian”, który liczy `hashString` z `terr`, `bid` i `blocked` oraz `worldKey` dla trzech adresów (`buildWorld(toGeoT(...), { seed: hashString(a.label) })`). Uruchom go na kodzie PRZED zmianami, wpisz wyniki jako stałe w teście.
-
-Run: `npm test -- tests/unit/kwadraty-raster.test.ts -t "świat domu bez zmian"`
-Expected: PASS na starym kodzie (stałe właśnie zapisane).
+Run: `npm test -- tests/unit/kwadraty-dom.test.ts`
+Expected: PASS (stałe z zadania 1).
 
 - [ ] **Step 2: Write the failing test of seams**
 
@@ -215,8 +231,8 @@ Przesunięcia w `raster.ts` jako parametry domyślne. Wydziel kroki 1–5a z `bu
 
 - [ ] **Step 5: Run tests**
 
-Run: `npm test -- tests/unit/kwadraty-raster.test.ts && npm test -- world`
-Expected: PASS, w tym „świat domu bez zmian” ze stałymi z kroku 1.
+Run: `npm test -- tests/unit/kwadraty-raster.test.ts tests/unit/kwadraty-dom.test.ts && npm test -- world`
+Expected: PASS, w tym „świat domu bez zmian” ze stałymi z zadania 1.
 
 - [ ] **Step 6: Commit**
 
@@ -235,7 +251,8 @@ git commit -m "Miasto z kwadratów: rastrowanie z przesunięciem, wspólny rdze�
 - Consumes: `rastrujTeren` (zadanie 3), `Uklad`, `seedKwadratu`.
 - Produces:
   - `seedKwadratu(seed: number, sx: number, sy: number): number` (w `src/world/kwadraty.ts`)
-  - `buildKwadrat(geo: Geo, opts: { seed: number; uklad: Uklad; sx: number; sy: number }): World` — obrót `uklad.kat` (nie `dominantAngle`), `straighten`, `rastrujTeren(..., sx·384, sy·384)`, opis budynków, drzewa, wejścia, wraki przy ulicach z ziarna kwadratu; `hq = -1`, `dryTree = -1`, `props = []`, `apts = []`, `damage = []`, `fence` i `interior` puste (bez kafelków; typ `World` dopuszcza takie wartości, `buildWorld` domu bez zmian)
+  - `przygotujGeo(geo: Geo, kat: number): Geo` (w `src/world/world.ts`: `straighten(rotateGeo(geo, kat))`, ta sama, której używa `buildWorld`)
+  - `buildKwadrat(geo: Geo, opts: { seed: number; uklad: Uklad; sx: number; sy: number; dom?: Geo }): World` — `dom` to geo domu po `przygotujGeo` (reguła „dom wygrywa na szwie”); obrót `uklad.kat` (nie `dominantAngle`), `straighten` (budynki z kluczem obecnym w `dom` biorą jego pierścienie), `rastrujTeren(..., sx·384, sy·384)`, opis budynków, drzewa, wejścia, wraki przy ulicach z ziarna kwadratu; `hq = -1`, `dryTree = -1`, `props = []`, `apts = []`, `damage = []`, `fence` i `interior` puste (bez kafelków; typ `World` dopuszcza takie wartości, `buildWorld` domu bez zmian)
   - Reguły szwu: budynek z kafelkami w kwadracie zostaje, jeśli ma tu co najmniej 3 kafelki albo jego cały obrys z geo ma co najmniej 3 m² i przecina granicę kwadratu; drzwi (`findEntrances`) nie stają na ścianie leżącej na granicy kwadratu, za którą budynek ciągnie się dalej; krok 9a (łączenie odciętych obszarów bramą) traktuje obszar dotykający granicy kwadratu jako połączony
 
 - [ ] **Step 1: Write the failing tests**
@@ -329,6 +346,9 @@ Expected: PASS
 
 - [ ] **Step 5: Commit**
 
+Run: `git diff --exit-code public/demo/przymorze.json public/demo/lanciego.json public/demo/zielonki.json public/demo/index.json`
+Expected: brak różnic (istniejące dema bez zmian).
+
 ```bash
 git add tools/make-demos.ts src/world/load.ts public/demo tests/unit/kwadraty-dema.test.ts
 git commit -m "Miasto z kwadratów: dane ośmiu sąsiadów w demach"
@@ -349,7 +369,7 @@ git commit -m "Miasto z kwadratów: dane ośmiu sąsiadów w demach"
   - `Order.q?: number` (numer kwadratu w widoku; brak = 0, dom) i klucz zamówienia z `q`
   - `export const LOD_VERY_FAR = 2` (piksele na metr przy zoomie poniżej 0,125)
   - `ChunkScene.brzeg?: { n?: Uint8Array; e?: Uint8Array; s?: Uint8Array; w?: Uint8Array }` (pas 384 kodów terenu sąsiada za każdą krawędzią)
-  - `planOrders(...)` z listą kwadratów i budżetem dalekich tekstur: `MAX_FAR = PHONE ? 288 : 864` (2 i 6 kwadratów po 144)
+  - `planOrders(...)` z listą kwadratów i budżetem dalekich tekstur: `MAX_FAR = PHONE ? 144 : 432` (1 i 3 kwadraty po 144; decyzja integratora)
   - `GameView.dodajKwadrat(sx: number, sy: number, scene: Scene): number` (zwraca `q`) i `GameView.kwadratyWidoczne(): number[]`
   - `class MglaLayer` (PixiJS): ciemne prostokąty nad nieodkrytymi kwadratami sąsiadującymi z odkrytymi i znak zapytania w środku każdego
 
@@ -374,7 +394,7 @@ Expected: FAIL
 
 - [ ] **Step 3: Implement chunks, scene and worker**
 
-Dom to `q = 0` i dalej `setScene` jak dziś (dokładnie te same zamówienia bez innych kwadratów). Workery trzymają mapę `q → scena`, dom zawsze, z innych najwyżej cztery ostatnie.
+Dom to `q = 0` i dalej `setScene` jak dziś (dokładnie te same zamówienia bez innych kwadratów). Workery trzymają mapę `q → scena`: co najmniej 9 scen (dom i ośmiu sąsiadów), dalsze wypadają od najdawniej użytej.
 
 - [ ] **Step 4: Implement view and fog**
 
@@ -421,7 +441,7 @@ Expected: FAIL
 
 - [ ] **Step 3: Implement**
 
-Po zbudowaniu domu jak dziś: dla dema `loadDemoKwadraty`, dla prawdziwego adresu kafelki przez `KafelkiMiasta` z mapy miasta (`kafelkiKwadratu`, `geoKwadratu`); dla każdego kwadratu `buildKwadrat`, `buildScene`, `view.dodajKwadrat`. Symulacja dostaje tylko dom; `cam=all` obejmuje wszystkie kwadraty. Brak danych dla kwadratu: pomiń go i wypisz ostrzeżenie w konsoli (bez błędu strony).
+Po zbudowaniu domu jak dziś: dla dema `loadDemoKwadraty`; dla prawdziwego adresu nic się nie pobiera, kwadraty pokazują „brak danych” (mgła z napisem). Dla każdego kwadratu z danymi `buildKwadrat` (z `dom: przygotujGeo(geo domu, world.angle)`), `buildScene`, `view.dodajKwadrat`. Symulacja dostaje tylko dom, więc kliknięcie i polecenie poza domem gra ignoruje; `cam=all` obejmuje wszystkie kwadraty.
 
 - [ ] **Step 4: Run test and the game**
 

@@ -1,6 +1,6 @@
 # Miasto z kwadratów: odkrywanie i chodzenie po całym mieście
 
-Stan: projekt z 19.10.2026 (noc), nic jeszcze nie zbudowane. Spisany w sesji „Odkrywanie mapy i multiplayer” na gałęzi `claude/map-exploration-multiplayer-fccdf2` (od `main` b424828). Budowa idzie od `pelna-gra` po scaleniu `mapa-miasta`. Mateusz poszedł spać i zostawił decyzje nocnemu integratorowi (sesja „Nocna integracja projektu”), więc projekt akceptuje integrator, a Mateusz przegląda rano. Przed oddaniem dokument przeczytał recenzent w roli budującego.
+Stan: projekt z 19.10.2026 (noc). Nocny integrator (w zastępstwie Mateusza, po niezależnej recenzji) zaakceptował go z poprawkami, które są już w tekście (dom wygrywa na szwie, kafelki w promieniu 720 m, kontrakt terenu, droga ponad limit aktywnych kwadratów, limit 16 kwadratów). Budowa: zadania 1–5 etapu 1 i zadanie 1 etapu 2 od razu, reszta po scaleniach podanych w planach. Spisany w sesji „Odkrywanie mapy i multiplayer” na gałęzi `claude/map-exploration-multiplayer-fccdf2` (od `main` b424828). Budowa idzie od `pelna-gra` po scaleniu `mapa-miasta`. Mateusz poszedł spać i zostawił decyzje nocnemu integratorowi (sesja „Nocna integracja projektu”), więc projekt akceptuje integrator, a Mateusz przegląda rano. Przed oddaniem dokument przeczytał recenzent w roli budującego.
 
 Źródło: rozmowa z Mateuszem w nocy z 18 na 19.10.2026. Jego słowa są w cudzysłowie (mówił głosem, powtórzenia wycięte). Reszta to moje rozstrzygnięcia, oznaczone „(moje)”, zebrane na końcu do przejrzenia.
 
@@ -46,7 +46,7 @@ Stan z przeglądu kodu na `main` b424828 i na gałęzi `mapa-miasta` 53166fc.
 - Pamięć i klatki rosną z liczbą aktywnych kwadratów, a nie odkrytych. Telefon 390×844 daje radę.
 - Symulacja deterministyczna w Node. Gra, w której nic nie odkryto, ma te same skróty stanu co dziś, a stare zapisy działają.
 - Gotowe pod grę sieciową: układ siatki jako parametr, nowe dane kwadratów bez wiązania z drużyną.
-- Odkrywać można do 16 kwadratów od domu w każdą stronę (około 6 km, jak zasięg mapy miasta); dalej to już inne miasto (moje).
+- Odkrywać można do 16 kwadratów od domu w każdą stronę (około 6 km, jak zasięg mapy miasta); dalej to już inne miasto (moje; w Warszawie to nie całe miasto, decyzja 12).
 
 ## Nie-cele (na teraz)
 
@@ -89,8 +89,8 @@ Stan z przeglądu kodu na `main` b424828 i na gałęzi `mapa-miasta` 53166fc.
 
 ### Dane kwadratu
 
-- Kafelki z=14 dla prostokąta obejmującego obrócony kwadrat z zapasem 96 m (jak dziś promień 288 m wokół środka), przez `KafelkiMiasta` z mapy miasta: wspólna pamięć, najwyżej kilka pobrań naraz, nieudane nie zostają w pamięci.
-- `geoKwadratu(kafelki, uklad, sx, sy)`: to samo co `toGeoT`, ale z filtrem bliskości wokół środka kwadratu zamiast adresu. Współrzędne zostają w metrach od adresu i z tym samym zaokrągleniem do 0,5 m, więc geometria przy szwie jest u obu sąsiadów identyczna. Tagi `zm:klucz` i `zm:os` liczą się z całych budowli, jak dziś.
+- Kafelki z=14 w promieniu 720 m od środka kwadratu, tak samo jak dom pobiera je wokół adresu (wtedy klucze budynków liczą się z tych samych całych budowli), przez `KafelkiMiasta` z mapy miasta: wspólna pamięć, najwyżej kilka pobrań naraz, nieudane nie zostają w pamięci.
+- `geoKwadratu(kafelki, uklad, sx, sy)`: to samo co `toGeoT`, ale z filtrem bliskości (`LOAD_RADIUS` + 30 m) wokół środka kwadratu zamiast adresu, a budynek, który ten filtr łapie, trafia do geo w całości (wszystkie kawałki z pobranych kafelków), żeby jego prostowanie było w każdym kwadracie takie samo. Współrzędne zostają w metrach od adresu i z tym samym zaokrągleniem do 0,5 m. Tagi `zm:klucz` i `zm:os` liczą się z całych budowli, jak dziś. Geo domu zostaje bez zmian (z samymi bliskimi kawałkami).
 - Świat kwadratu wynika tylko z jego geo, układu, ziarna gry i (sx, sy), więc geo idzie do zapisu, a świat nie.
 - Bez sieci zwiad może się udać, ale odsłonięcie czeka na dane: kwadrat jest „odkryty, czeka na mapę” i gra ponawia pobranie, gdy wróci sieć. Dema dostają dane ośmiu sąsiednich kwadratów z kafelków testowych (dalej napis „brak danych offline”). Testy w Node mają kafelki testowe dla 3×3 wokół trzech adresów, a do skali generator syntetycznego miasta (siatka ulic i bloków).
 
@@ -98,7 +98,8 @@ Stan z przeglądu kodu na `main` b424828 i na gałęzi `mapa-miasta` 53166fc.
 
 - `buildKwadrat(geo, { seed, uklad, sx, sy })` to ten sam generator co `buildWorld` z rastrowaniem przesuniętym o kwadrat (przesunięcie jako opcjonalny parametr funkcji w `src/world/raster.ts`, domyślnie 0). Bez siedziby, siatki z bramą, wnętrza siedziby, suchego drzewa z trzepakiem, mieszkań i uszkodzeń. Budynki z drzwiami (`findEntrances`), drzewa z OSM i z generatora, wraki, sterty i miejsca z ziarnem kwadratu `hashString(seed + ':' + sx + ':' + sy)`.
 - Dom dalej buduje `buildWorld` bez zmian. Test pilnuje, że świat domu ma te same tablice i ten sam `worldKey` co przed zmianą.
-- Szwy: każdy kwadrat rastruje całą geometrię ze swojego zapasu i przycina do siebie, więc jezdnie, chodniki, woda i obszary schodzą się bez przerwy. Budynek przecięty granicą to osobne części w każdym kwadracie, połączone tym samym `zm:klucz`. Drzwi nie stają na linii cięcia. Skrawek budynku mniejszy niż 3 kafelki zostaje budynkiem, jeśli cały budynek ma ich więcej (inaczej przy szwie byłyby dziury). Prostowanie budynku liczy się z całej budowli, więc obie części obracają się tak samo.
+- Szwy: każdy kwadrat rastruje całą geometrię ze swojego zapasu i przycina do siebie, więc jezdnie, chodniki, woda i obszary schodzą się bez przerwy. Budynek przecięty granicą to osobne części w każdym kwadracie, połączone tym samym `zm:klucz`. Drzwi nie stają na linii cięcia. Skrawek budynku mniejszy niż 3 kafelki zostaje budynkiem, jeśli cały budynek ma ich więcej (inaczej przy szwie byłyby dziury).
+- Dom wygrywa na szwie, bit w bit (poprawka integratora): świat domu się nie zmienia, więc sąsiad dopasowuje się do niego. Budynek, który jest w świecie domu (ten sam `zm:klucz`), sąsiad bierze z prostowaniem z geo domu (dom ma tylko bliskie kawałki, więc długi blok przy brzegu bywa u niego wyprostowany inaczej niż z całej budowli). Inne budynki prostuje się z całej budowli, więc dwa sąsiednie kwadraty bez domu obracają je tak samo. Test szwu zna wyjątki (budynki, w których dom ma niepełny obrys) i wypisuje je z powodem.
 - Rysowanie kawałka przy szwie dostaje pas terenu sąsiada, żeby krawężniki i przejścia kafelków (kafelki Wanga z PixelLab) schodziły się bez kreski.
 
 ### Stan gry: globalne numery
@@ -114,6 +115,7 @@ Stan z przeglądu kodu na `main` b424828 i na gałęzi `mapa-miasta` 53166fc.
 - Kwadrat jest aktywny, kiedy: to dom; stoi w nim albo idzie przez niego ktoś z naszych (zarząd, przejęty lokator, zwiad w drodze do krawędzi); leży w nim nasz teren (siatka, wspólny płot); albo sąsiaduje z kwadratem, w którym ktoś z naszych stoi bliżej niż 40 m od wspólnej granicy (żeby zagrożenie zza granicy reagowało).
 - Uśpiony kwadrat nie robi kroków: jego pionki (szwendacze, obcy, lokatorzy) i rzeczy zostają w stanie, a jego tablice przejścia nie istnieją. Budzi się od kroku, w którym stał się aktywny, a zasypia po dwóch godzinach gry bez powodu do aktywności.
 - Reguła aktywności zależy tylko od stanu, a górny limit aktywnych kwadratów jest jeden na każdym urządzeniu (na start 12; przy przekroczeniu deterministyczna kolejność: dom, teren, kwadraty z naszymi ludźmi według numeru osoby, sąsiedzi). Ten sam zapis daje ten sam przebieg na telefonie i komputerze.
+- Droga ponad limit (poprawka integratora): gdy droga pionka wchodzi w kwadrat, który przekroczyłby limit, najpierw zasypiają sąsiedzi (najniższy priorytet). Gdy limit wypełniają same kwadraty z domem, terenem i naszymi ludźmi, polecenie nie przechodzi, a gra mówi, że ludzie są zbyt rozproszeni (bez drogi częściowej, żeby nikt nie utknął w połowie).
 - Świat kwadratu dostarcza symulacji „dostawca światów”, zawsze synchronicznie. W Node buduje od razu. W przeglądarce gra buduje światy z wyprzedzeniem w workerze (kwadraty, do których ktoś idzie, i sąsiedzi aktywnych), a pętla gry nie robi następnego kroku, dopóki potrzebny świat nie jest gotowy (krótkie „Wczytuję okolicę…”). Przebieg nie zależy więc od czasu budowania.
 
 ### Ruch przez granice i drogi
@@ -159,13 +161,15 @@ Stan z przeglądu kodu na `main` b424828 i na gałęzi `mapa-miasta` 53166fc.
 - Siatka i wspólny płot na globalnych numerach. Podwórko i maski w każdym kwadracie, którego dotyczą. Pole odległości do siatki w trybie zombie na aktywnych kwadratach.
 - `wspolnyPlot` odrzuca dziś obszar dotykający brzegu mapy. Brzegiem staje się granica odkrytego terenu.
 - Obwód to w stanie gry lista kafelków z rodzajem, na globalnych numerach i w dowolnym kwadracie: siatka domu (dziś `st.fence`), wspólny płot (dziś `st.plot`), a w przyszłości mur, który projekt warunków zwycięstwa (`docs/superpowers/specs/2026-10-19-warunki-zwyciestwa-design.md`, „2. Terytorialna”) wprowadza jako nowy, najmocniejszy rodzaj obwodu z bramami. Model kwadratów nie buduje muru, ale nie zakłada, że obwód to tylko siatka i płot.
-- Odczyt dla projektu zwycięstwa (kontrakt z nocnym integratorem), czysta funkcja na stanie i światach kwadratów, bez rysowania: `terenKwadratow(sim)` w `src/sim/teren.ts` zwraca `{ zamkniety, kwadraty: { [klucz]: { udzial } }, obwod: { mur, siatka, plot, budynek, woda, brama }, wrogowie }`.
-  - Region siedziby to przechodnie kafelki osiągalne z podwórka bez przejścia przez obwód, budynek albo wodę (bramy liczą się jako zamknięte).
-  - `zamkniety`: region siedziby nie styka się z niczym, do czego da się dojść od brzegu znanego terenu, ani z dziurą w siatce.
-  - `udzial` kwadratu: część jego 147 456 kafelków, która leży za obwodem, czyli region siedziby razem z tym, co on otacza (budynki w środku i sam obwód). Przy niezamkniętym obwodzie 0.
-  - `obwod`: liczba kafelków granicy regionu według rodzaju (mur, siatka, płot, ściany budynków, woda, bramy), żeby warunek „mur, ściany budynków i woda, bez siatki i płotu” dało się sprawdzić po stronie zarządu.
-  - `wrogowie`: wrodzy ludzie i szwendacze wewnątrz regionu (warunek „bez wrogiej grupy w środku” ocenia już projekt zwycięstwa).
-  - Liczy się też dla uśpionych kwadratów, na zwięzłej mapie (przejście i rodzaj obwodu na kafelek) z geo i stanu. Zarząd dostaje wynik jako `GovInput.teren` przez `govInput()` w `src/sim/gov.ts`, liczony najwyżej raz na godzinę gry, bo przy dziewięciu kwadratach to ponad milion kafelków.
+- Odczyt dla projektu zwycięstwa (kontrakt z nocnym integratorem, z jego poprawkami), czysta funkcja na stanie i światach kwadratów, bez rysowania: `terenKwadratow(sim)` w `src/sim/teren.ts` zwraca `{ zamkniety, kwadraty: { [klucz]: { udzial } }, obwod: { mur, siatka, plot, budynek, woda, brama }, wrogowie }`.
+  - Zewnątrz to wszystko, do czego da się dojść zalewaniem od brzegu znanego terenu po kafelkach przechodnich, razem ze zwartymi grupami kafelków zablokowanych (budynek, woda, drzewa), które stykają się tylko z zewnątrz. „Za obwodem” to dopełnienie: region siedziby, to, co on otacza (budynki w środku), i sam obwód. Bramy liczą się jako zamknięte.
+  - `zamkniety`: podwórko siedziby nie leży na zewnątrz (nie da się do niego dojść od brzegu znanego terenu ani przez dziurę w siatce).
+  - `udzial` kwadratu: kafelki za obwodem podzielone przez kafelki lądu kwadratu (woda poza mianownikiem). Przy otwartym obwodzie 0.
+  - `obwod`: tylko granica zewnętrzna, czyli kafelki obwodu stykające się z zewnątrz, według rodzaju (mur, siatka, płot, ściany budynków, woda, bramy); warunek „mur, ściany budynków i woda, bez siatki i płotu” sprawdza zarząd.
+  - `wrogowie`: wrodzy ludzie i szwendacze za obwodem (warunek „bez wrogiej grupy w środku” ocenia projekt zwycięstwa).
+  - Mur nie ma właściciela: to element świata jak budynek, nie własność drużyny (ważne w grze sieciowej).
+  - Liczy się też dla uśpionych kwadratów, na zwięzłej mapie (przejście i rodzaj obwodu na kafelek) z geo i stanu. Wynik jest pamiętany po liczniku zmian obwodu (licznik w obiekcie `Sim`, poza stanem, rośnie przy każdej zmianie kafelków obwodu, bramy, dziury albo budynku na granicy), więc liczy się od nowa tylko po zmianie.
+  - `GovInput.teren` już istnieje w projekcie zwycięstwa jako `{ przylaczone }` (gałąź `warunki-zwyciestwa`); ten odczyt go rozszerza o pola wyżej, niczego nie podmienia. Zarząd dostaje go przez `govInput()` w `src/sim/gov.ts`.
 
 ### Wydajność i pamięć
 
@@ -194,7 +198,7 @@ Umowa o współrzędnych dla etapów 1 i 2: kwadrat (sx, sy) zajmuje globalne ka
 ## Ograniczenia
 
 - Twarde zasady z `CLAUDE.md`: symulacja oddzielona od rysowania i deterministyczna, w Node bez przeglądarki, bez `Math.random`; atrybucja map zawsze widoczna (także na mgle i w nowych kwadratach); mieszkańcy zmyśleni; nic na zewnątrz bez OK Mateusza; zrzut ekranu po każdej zmianie wizualnej; „gotowe” dopiero po testach, botach i zrzutach.
-- Nowe pola stanu z wartościami domyślnymi przez `??=` bez losowania, niezgodna zmiana podbija wersję.
+- `sim.hash()` to skrót z `JSON.stringify` całego stanu, więc nowe pola stanu są nieobecne, dopóki nie są potrzebne (konstruktor `Sim` ich nie dopisuje, kod czyta je jako opcjonalne, na przykład `st.kwadraty ?? []`); niezgodna zmiana podbija wersję.
 - W nowym kodzie decyzji symulacji i zarządu bez `Math.hypot`, `sin` i `cos` (odległości przez `Math.sqrt`), bo zapisy przechodzą między przeglądarkami, a gra sieciowa będzie liczona krok w krok w różnych silnikach.
 - Pages, dema i gra bez sieci działają. Gra bez odkrywania wygląda i gra się jak dziś.
 - Telefon 390×844: wydajność co najmniej jak dziś przy jednym kwadracie, a przy pełnym budżecie aktywnych kwadratów nie mniej niż 50 kl/s z procesorem spowolnionym 4× (`npm run perf`).
@@ -238,8 +242,8 @@ Etap 2 dodatkowo: test na syntetycznych 2×2 kwadratach, w którym zarząd przec
 8. W trybie zombie szwendaczy w nowym kwadracie przybywa z odległością od domu.
 9. Etapy 1 i 2 równolegle w dwóch sesjach na Sonnecie, potem 2b, 3, 4 i 5 po kolei.
 10. Droga zwiadu na krawędź jest prawdziwa i ma zwykłe zagrożenia (bezpieczne jest tylko 24 godziny poza mapą), powrót wypadający nocą przesuwa się na 6:00, udany zwiad nie przynosi łupu.
-11. Chodzenie po mieście jest wolne w czasie gry (około 160 m na godzinę gry, kwadrat to około 2,4 godziny drogi), więc odległość jest kosztem; skrót dla dalekich dróg przez uśpione kwadraty (jak wyprawy dzienne) można dołożyć w etapie 5, jeśli granie pokaże, że za wolno, a szybsze chodzenie daje też cud „tramwaj konny” z projektu zwycięstwa.
-12. Odkrywać można do 16 kwadratów od domu w każdą stronę, także kwadraty z samą wodą.
+11. Chodzenie po mieście jest wolne w czasie gry (około 160 m na godzinę gry, kwadrat to około 2,4 godziny drogi), więc odległość jest kosztem; skrót dla dalekich dróg przez uśpione kwadraty (jak wyprawy dzienne) w etapie 3 (rekomendacja recenzenta integratora), a szybsze chodzenie daje też cud „tramwaj konny” z projektu zwycięstwa. Decyzja Mateusza rano.
+12. Odkrywać można do 16 kwadratów od domu w każdą stronę, także kwadraty z samą wodą. Uwaga dla Mateusza: 16 kwadratów to około 6 km, w Warszawie to nie jest całe miasto; podniesienie limitu to sprawa wydajności i zapisu (etap 5).
 13. Od pierwszego odkrycia cały zapis gry jest w IndexedDB, skompresowany; szwendacze nowego kwadratu powstają przy jego pierwszym przebudzeniu.
 14. Przebudowy stanu na stan drużyny i stan kwadratów w tym projekcie nie ma (zmieniłaby skróty); nowe dane kwadratów tylko nie wiążą się z drużyną.
 

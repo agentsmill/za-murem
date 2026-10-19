@@ -10,13 +10,15 @@
 
 **Spec:** `docs/superpowers/specs/2026-10-19-miasto-z-kwadratow-design.md` (etap 2, sekcje „Stan gry: globalne numery”, „Aktywne i uśpione kwadraty”, „Ruch przez granice i drogi”).
 
+**Kolejność (decyzja nocnego integratora, 19.10.2026):** teraz tylko zadanie 1 (`src/sim/kafelki.ts`), na osobnej małej gałęzi od `noc-integracja` fe13220, żeby weszło do `pelna-gra` od razu. Zadania 2–10 dopiero po scaleniu badań i pracy ludzi, bo przepisują `src/sim/sim.ts`; koordynator powie kiedy.
+
 ## Global Constraints
 
-- Gałąź od `pelna-gra` po scaleniu `mapa-miasta`, w osobnym drzewie roboczym. Lokalne commity swobodnie; nic na GitHub ani na serwer bez OK Mateusza (scala koordynator). Etap 1 (kwadraty na mapie) idzie równolegle w innej sesji: tego etapu nie ruszają pliki `src/world/world.ts`, `src/world/raster.ts`, `src/world/mvt.ts` ani `src/render/*`.
+- Gałąź od `noc-integracja` fe13220 (zadanie 1), potem od `pelna-gra` wskazanej przez koordynatora, w osobnym drzewie roboczym. Lokalne commity swobodnie; nic na GitHub ani na serwer bez OK Mateusza (scala koordynator). Etap 1 (kwadraty na mapie) idzie równolegle w innej sesji: tego etapu nie ruszają pliki `src/world/world.ts`, `src/world/raster.ts`, `src/world/mvt.ts` ani `src/render/*`.
 - Wyrocznia: `npm run bot`, `npm run bot -- --mieszkancy`, `npm run bot -- --sasiedzi`, `npm run bot:zombie`, `npm run bot:zombie -- --mieszkancy` i `npm test` dają po każdym zadaniu 1–4 te same skróty i wyniki co na starcie gałęzi. Skrót, który się zmienił, to błąd przepisania, nie „nowy wzorzec”. Gdy w trakcie etapu wciągasz nowszą `pelna-gra` (inne sesje też zmieniają `src/sim`, na przykład praca ludzi), najpierw policz wyrocznię na tej `pelna-gra`, potem wciągnij ją, przepisz nowy kod na numery globalne i sprawdź, że skróty zgadzają się z nią.
 - Zaraz po zadaniu 1 daj znać koordynatorowi (wpis w `docs/POSTEP.md` i wiadomość do sesji koordynatora, jeśli jest), że `src/sim/kafelki.ts` z testem może wejść do `pelna-gra` od razu, żeby nowy kod innych sesji w `src/sim` liczył numery przez `gid`, `gxy` i `sasiadKafelka`, a nie przez `size`.
 - Stałe: `N_KW = 147456` (384·384), `BOK = 384`, `B_KW = 65536` (mnożnik numerów budynków i drzew). Dom ma k = 0 i kwadrat (0, 0). Kwadrat (sx, sy) zajmuje globalne kafelki od sx·384 do sx·384 + 383 (tak samo y).
-- Nowe pola `SimState` pojawiają się dopiero, gdy jest więcej kwadratów niż dom (inaczej skrót gry bez odkrywania się zmienia); wartości domyślne przez `??=` bez losowania w konstruktorze `Sim`.
+- `sim.hash()` to skrót z `JSON.stringify(st)`, więc nowe pola `SimState` są nieobecne, dopóki nie są potrzebne (gdy jest więcej kwadratów niż dom). Konstruktor `Sim` ich nie dopisuje: żadnego `??=` dla nowych pól, kod czyta je jako opcjonalne (`st.kwadraty ?? []`, `st.kwSen?.[k]`).
 - W `src/` bez `Math.random`; w nowym kodzie decyzji bez `Math.hypot`, `sin`, `cos` (odległość przez `Math.sqrt`). Kolejność, w której decyzje losują, zostaje według numerów pionków i rzeczy.
 - Tablice na kafelek dalej mają rozmiar 384·384 na kwadrat; A* (`PathFinder`) jest jeden i liczy w obrębie jednego kwadratu naraz.
 - Ten sam zapis musi dać ten sam przebieg na każdym urządzeniu: reguła aktywności kwadratów i jej limit nie zależą od urządzenia.
