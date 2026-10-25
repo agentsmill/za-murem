@@ -89,6 +89,7 @@ npm run dane:gminy   # tabele gmin dla generatora mieszkańców z surowych plik�
 npm run mieszkancy   # mieszkańcy dem w 2021, 2026 i 2051: piramidy wieku, gospodarstwa i test wsteczny 2021→2025 (kod 1 poza progiem) [-- demo …] [--historie]
 node tools/trzy-noce.ts        # trzy pierwsze noce zarządu na atrapie symulacji [ziarno] [--n liczba_ziaren]
 node tools/arkusz-wnetrza.ts   # arkusz grafiki zastępczej do shots/ (podobnie arkusz-wraki.ts)
+node tools/promo.ts             # film promocyjny 16:9 i 9:16 z angielskimi napisami do shots/promo/ [16x9|9x16] [--tylko=ujęcie] [--podglad]
 node tools/spis-kart.ts zombie 5 1 60  # spis kart zarządu na grę i lejek gości pod bramą [tryb dni ziarno-od ziarno-do demo] [bez-lancuchow]
 node tools/dlonie.ts           # pomiar dłoni w klatkach ciosu z PixelLab i tabela korekt nakładki broni (src/render/art/bronPixellab.ts)
 ZM_BAZA=./za-murem.db ZM_CIASTECZKO_SECURE=0 node server/main.ts  # serwer gry sieciowej na :8787 (server/README.md; ZM_RESTART_H=48 restart planowy, ZM_KOPIE=./kopie codzienne kopie bazy)
