@@ -530,34 +530,32 @@ const zarzad: Ujecie = {
     const o = k.d.o as { p: Punkt; d: Punkt; id: number };
     const zoom = k.d.zoom as number;
     const osoba = k.d.osoba as Punkt;
-    await raz(k, 1.05, 'przelot', () =>
+    // `zm.fly` rusza po 500 ms (domyślne `wait` w flyTo) i leci 900 ms: od 1,35 do 2,25 s
+    await raz(k, 0.85, 'przelot', () =>
       k.page.evaluate(([x, y, z]) => window.zm!.fly(x, y, z, 900), [o.d[0], o.d[1] + 1.5, zoom] as const),
     );
-    // pień na ekranie po przelocie, pozycja w menu po prawym kliknięciu
-    if (k.t >= 2.0 && !k.d.drzewo) k.d.drzewo = await ekran(k.page, o.d[0], o.d[1]);
-    const drzewo = (k.d.drzewo as Punkt) ?? [k.f.w * 0.5, k.f.h * 0.4];
-    if (k.t >= 2.75 && !k.d.menu) k.d.menu = await srodek(k.page, '#ctx button:has-text("Chop down")');
+    // pień po przelocie: kamera stoi 1,5 kafelka pod nim
+    const drzewo: Punkt = [k.f.w / 2, k.f.h / 2 - 1.5 * 32 * zoom];
+    if (k.t >= 2.6 && !k.d.menu) k.d.menu = await srodek(k.page, '#ctx button:has-text("Chop down")');
     const menu = (k.d.menu as Punkt) ?? drzewo;
     const p = trasa(k.t, [
       [0.15, [k.f.w * 0.85, k.f.h * 0.92]],
       [0.65, osoba],
-      [1.05, osoba],
-      [2.0, [k.f.w * 0.5, k.f.h * 0.45]],
-      [2.0, drzewo],
-      [2.5, drzewo],
-      [2.75, drzewo],
-      [3.15, menu],
+      [0.95, osoba],
+      [2.3, drzewo],
+      [2.6, drzewo],
+      [3.0, menu],
     ]);
     k.nak.kursor = {
       x: p[0],
       y: p[1],
       a: miedzy(k.t, 0.05, 0.25) * (1 - miedzy(k.t, 3.6, 3.9)),
-      klik: puls(k.t, 0.75) || puls(k.t, 2.3) || puls(k.t, 3.25),
+      klik: puls(k.t, 0.75) || puls(k.t, 2.45) || puls(k.t, 3.1),
     };
     if (k.t >= 0.15 && k.t < 3.6) await k.page.mouse.move(p[0], p[1]);
     await raz(k, 0.75, 'zaznacz', () => k.page.mouse.click(osoba[0], osoba[1]));
-    await raz(k, 2.3, 'menu', () => k.page.mouse.click(drzewo[0], drzewo[1], { button: 'right' }));
-    await raz(k, 3.25, 'scinaj', () => k.page.click('#ctx button:has-text("Chop down")'));
+    await raz(k, 2.45, 'menu', () => k.page.mouse.click(drzewo[0], drzewo[1], { button: 'right' }));
+    await raz(k, 3.1, 'scinaj', () => k.page.click('#ctx button:has-text("Chop down")'));
     await raz(k, 3.3, 'tempo', () => k.page.keyboard.press('Digit3'));
     if (k.t >= 3.3) {
       // kamera za osobą, która idzie do drzewa
@@ -565,7 +563,7 @@ const zarzad: Ujecie = {
         const q = window.zm!.sim!.st.pawns.find((p) => p.id === id)!;
         return [q.x, q.y] as [number, number];
       }, o.id);
-      const cel: Punkt = [(ja[0] + o.d[0]) / 2, Math.max((ja[1] + o.d[1]) / 2, o.d[1] + 2)];
+      const cel: Punkt = [(ja[0] + o.d[0]) / 2, Math.max((ja[1] + o.d[1]) / 2, o.d[1] + 1)];
       const kam = lerp((k.d.kam as Punkt) ?? [o.d[0], o.d[1] + 1.5], cel, 0.05);
       k.d.kam = kam;
       await kamera(k.page, kam[0], kam[1], zoom);
@@ -811,12 +809,15 @@ async function nagraj(s: Session, u: Ujecie, f: Format, podglad: boolean): Promi
     k.nak = { napis: null, kursor: null, czern: 0, plansza: 0 };
     await u.klatka?.(k);
     if (f.telefon && k.nak.kursor) {
-      // palec widać tylko, gdy stoi (zaraz stuknie albo właśnie stuknął), a nie w drodze jak strzałkę myszy
+      // palec widać tylko chwilę po tym, jak stanął nad celem (zaraz stuknie), i przy samym stuknięciu; w drodze i dłużej
+      // w miejscu (np. przy pisaniu adresu) go nie ma
       const [px, py] = (k.d.palecXY as Punkt) ?? [k.nak.kursor.x, k.nak.kursor.y];
-      const stoi = Math.hypot(k.nak.kursor.x - px, k.nak.kursor.y - py) < 0.5 ? 1 : 0;
-      k.d.palec = ((k.d.palec as number) ?? 0) + (stoi - ((k.d.palec as number) ?? 0)) * 0.3;
+      const stoi = Math.hypot(k.nak.kursor.x - px, k.nak.kursor.y - py) < 0.5;
+      k.d.stoi = stoi ? ((k.d.stoi as number) ?? 0) + 1 : 0;
+      const widac = (stoi && (k.d.stoi as number) < 0.6 * FPS) || k.nak.kursor.klik > 0 ? 1 : 0;
+      k.d.palec = ((k.d.palec as number) ?? 0) + (widac - ((k.d.palec as number) ?? 0)) * 0.35;
       k.d.palecXY = [k.nak.kursor.x, k.nak.kursor.y];
-      k.nak.kursor.a *= Math.max(k.d.palec as number, k.nak.kursor.klik > 0 ? 1 : 0);
+      k.nak.kursor.a *= k.d.palec as number;
     }
     const nap = napisy.find((x) => k.t >= x.od && k.t < x.do);
     k.nak.napis = nap
@@ -851,9 +852,18 @@ function zakoduj(dir: string): string {
     '-preset',
     'slow',
     '-crf',
-    '16',
-    '-pix_fmt',
-    'yuv420p',
+    '18',
+    // zrzuty JPEG mają pełny zakres jasności; wideo w serwisach oczekuje zakresu telewizyjnego BT.709
+    '-vf',
+    'scale=in_range=pc:out_range=tv,format=yuv420p',
+    '-color_range',
+    'tv',
+    '-colorspace',
+    'bt709',
+    '-color_primaries',
+    'bt709',
+    '-color_trc',
+    'bt709',
     '-movflags',
     '+faststart',
     mp4,
